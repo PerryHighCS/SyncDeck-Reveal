@@ -611,7 +611,16 @@
   function getFragmentCount(indices) {
     const slide = getSlideElement(indices);
     if (!slide) return 0;
-    return slide.querySelectorAll('.fragment').length;
+    // Count fragment steps, not elements: fragments sharing a
+    // data-fragment-index reveal together as a single step.
+    const steps = new Set();
+    let unindexed = 0;
+    slide.querySelectorAll('.fragment').forEach((fragment) => {
+      const index = fragment.getAttribute('data-fragment-index');
+      if (index === null || index === '') unindexed += 1;
+      else steps.add(index);
+    });
+    return steps.size + unindexed;
   }
 
   function buildFragmentBoundaryPayload(ctx) {

@@ -11,15 +11,15 @@
     "ship": "npm run test && npm run build:check && npm run build"
   },
   "dependencies": {
-    "reveal.js": "^6.0.0"
+    "reveal.js": "^6.0.2"
   },
   "devDependencies": {
-    "@rollup/plugin-node-resolve": "^16.0.3",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.59.1",
-    "eslint": "^10.1.0",
-    "globals": "^17.4.0",
-    "rollup": "^4.52.5",
+    "@playwright/test": "^1.64.1",
+    "@rollup/plugin-node-resolve": "^16.0.3",
+    "eslint": "^10.12.0",
+    "globals": "^17.13.0",
+    "rollup": "^4.64.7",
     "rollup-plugin-postcss": "^4.0.2"
   }
 }
