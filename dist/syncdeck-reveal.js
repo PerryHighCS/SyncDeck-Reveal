@@ -7224,7 +7224,7 @@ ${e}</tr>
 	 */
 
 	(function () {
-	  const IFRAME_SYNC_VERSION = '2.1.0';
+	  const IFRAME_SYNC_VERSION = '2.2.0';
 	  const NAV_LOCK_STYLE_ID = 'reveal-iframe-sync-nav-lock-styles';
 
 	  const DEFAULTS = {
@@ -9230,6 +9230,22 @@ ${e}</tr>
 	          boundaryCaptureTarget = payload.__resolvedSyncBoundary;
 	          ctx.state.lastSyncedInstructorIndices = boundaryCaptureTarget;
 	          break;
+	        case 'syncInstructorPosition':
+	          // Records the instructor's position for a student without moving the
+	          // deck: the follow-mode boundary, exact fragment lock and remembered top
+	          // slide fragment follow the instructor while the student stays where
+	          // they navigated. Hosts send it in place of setState to a student who
+	          // has stepped back from the instructor.
+	          if (ctx.state.role === 'student') {
+	            const instructorIndices = stateIndicesFromPayload(payload.state || payload);
+	            rememberTopSlideFragment(ctx, instructorIndices);
+	            payload.__resolvedSyncBoundary = instructorIndices;
+	            shouldCaptureStudentBoundary = true;
+	            boundaryCaptureReason = 'syncInstructorPosition';
+	            boundaryCaptureTarget = instructorIndices;
+	            ctx.state.lastSyncedInstructorIndices = instructorIndices;
+	          }
+	          break;
 	        case 'syncToInstructor':
 	          if (ctx.state.role === 'student') {
 	            resetStudentFollowInstructorState(ctx);
@@ -9355,12 +9371,25 @@ ${e}</tr>
 	        emitLocalStatusEvent(ctx, boundaryCaptureReason);
 	      }
 
-	      const syncedBoundaryIndices = (command.name === 'setState' || command.name === 'syncToInstructor' || command.name === 'slide')
+	      const syncedBoundaryIndices = (
+	        command.name === 'setState'
+	        || command.name === 'syncToInstructor'
+	        || command.name === 'slide'
+	        || command.name === 'syncInstructorPosition'
+	      )
 	        ? payload.__resolvedSyncBoundary
 	        : null;
-	      const exactBoundaryChanged = syncedBoundaryIndices
-	        ? syncExactBoundaryFromIndices(ctx, syncedBoundaryIndices)
-	        : syncExactBoundaryFragmentLock(ctx);
+	      // Only a command that moved the deck to the instructor's position may take
+	      // the exact lock from the deck's current position. Other commands (boundary,
+	      // chalkboard, pause, overview) leave it alone: a student who stepped back on
+	      // the boundary slide would otherwise be locked at their own fragment.
+	      const movedDeckToInstructor = command.name === 'next' || command.name === 'prev';
+	      let exactBoundaryChanged = false;
+	      if (syncedBoundaryIndices) {
+	        exactBoundaryChanged = syncExactBoundaryFromIndices(ctx, syncedBoundaryIndices);
+	      } else if (movedDeckToInstructor) {
+	        exactBoundaryChanged = syncExactBoundaryFragmentLock(ctx);
+	      }
 
 	      if (ctx.state.role === 'student' && ctx.state.studentMaxIndices && exactBoundaryChanged) {
 	        updateNavigationControls(ctx);
