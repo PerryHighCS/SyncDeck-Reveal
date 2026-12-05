@@ -521,7 +521,9 @@ test.describe('iframe host relay behavior', () => {
 
     await postCommand(page, 'slide', { h: 1, v: 0, f: -1 });
 
-    await page.waitForFunction(() => window.__hostHarness.getMessages().some((entry) => entry.data?.action === 'activityPreloadRequest'));
+    // Wait for the request for slide 1: the role change can still deliver one for slide 0.
+    await page.waitForFunction(() => window.__hostHarness.getMessages().some((entry) => entry.data?.action === 'activityPreloadRequest'
+      && entry.data?.payload?.indices?.h === 1));
 
     const messages = await hostMessages(page);
     const preloadRequest = findLastMessage(messages, 'activityPreloadRequest');
@@ -578,6 +580,9 @@ test.describe('iframe host relay behavior', () => {
       return status?.studentBoundary?.h === 2
         && status?.indices?.h === 0;
     });
+    // The iframe status updates before its studentBoundaryChanged reaches the host:
+    // wait for that message so clearing the log cannot leave it to arrive later.
+    await page.waitForFunction(() => window.__hostHarness.getMessages().some((entry) => entry.data?.action === 'studentBoundaryChanged'));
 
     await clearHostMessages(page);
     await postCommand(page, 'syncToInstructor', {
