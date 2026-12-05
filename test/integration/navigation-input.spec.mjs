@@ -2992,3 +2992,89 @@ test('syncInstructorPosition updates the remembered top-slide fragment restored 
   status = await page.evaluate(() => window.RevealIframeSyncAPI.getStatus());
   expect(status.navigation.current).toEqual({ h: 1, v: 0, f: 0 });
 });
+
+/**
+ * Waits until every command already posted to the runtime has been handled:
+ * messages to a window are dispatched in order, so a sentinel posted now arrives
+ * after them.
+ */
+async function flushCommands(page) {
+  await page.evaluate(() => new Promise((resolve) => {
+    const id = Math.random();
+    const onMessage = (event) => {
+      if (event.data?.type === 'test-flush' && event.data.id === id) {
+        window.removeEventListener('message', onMessage);
+        resolve();
+      }
+    };
+    window.addEventListener('message', onMessage);
+    window.postMessage({ type: 'test-flush', id }, '*');
+  }));
+}
+
+for (const role of ['instructor', 'standalone']) {
+  test(`syncInstructorPosition is a no-op for the ${role} role`, async ({ page }) => {
+    await page.goto(fixtureUrl.toString());
+    await page.evaluate((nextRole) => {
+      window.RevealIframeSyncAPI.setRole(nextRole);
+    }, role);
+    await page.waitForFunction((nextRole) => window.RevealIframeSyncAPI.getStatus().role === nextRole, role);
+    await sendCommand(page, 'setState', { state: { indexh: 1, indexv: 0, indexf: -1 } });
+    await waitForIndices(page, 1, 0, -1);
+    const before = await page.evaluate(() => window.RevealIframeSyncAPI.getStatus());
+
+    await recordStatusReasons(page);
+    await sendCommand(page, 'syncInstructorPosition', { state: { indexh: 2, indexv: 0, indexf: 2 } });
+    await flushCommands(page);
+
+    const after = await page.evaluate(() => window.RevealIframeSyncAPI.getStatus());
+    expect(after.navigation.current).toEqual({ h: 1, v: 0, f: -1 });
+    expect(after.studentBoundary).toEqual(before.studentBoundary);
+    expect(after.studentBoundary).toBeNull();
+    expect(await page.evaluate(() => window.__statusReasons)).not.toContain('syncInstructorPosition');
+
+    // Nothing was recorded either: after switching to the student role, host next steps
+    // from the last synced position 1/0/-1 (slide 1's first child has a fragment), not
+    // from the ignored instructor position (which would reach 3/0/-1).
+    await page.evaluate(() => {
+      window.RevealIframeSyncAPI.setRole('student');
+    });
+    await waitForStudentRole(page);
+    await sendCommand(page, 'next');
+    await flushCommands(page);
+    expect((await page.evaluate(() => window.RevealIframeSyncAPI.getStatus())).navigation.current).toEqual({ h: 1, v: 0, f: 0 });
+  });
+}
+
+for (const { direction, expected } of [
+  { direction: 'next', expected: { h: 3, v: 0, f: -1 } },
+  { direction: 'prev', expected: { h: 2, v: 0, f: 1 } },
+]) {
+  test(`host ${direction} after syncInstructorPosition steps from the recorded instructor position`, async ({ page }) => {
+    await page.goto(fixtureUrl.toString());
+    await page.evaluate(() => {
+      window.RevealIframeSyncAPI.setRole('student');
+    });
+    await waitForStudentRole(page);
+    await sendCommand(page, 'clearBoundary');
+    await page.waitForFunction(() => window.RevealIframeSyncAPI.getStatus().studentBoundary === null);
+
+    await sendCommand(page, 'setState', { state: { indexh: 2, indexv: 0, indexf: 1 } });
+    await waitForIndices(page, 2, 0, 1);
+
+    // The student steps back; the instructor reveals the last fragment.
+    await page.evaluate(() => {
+      window.Reveal.prev();
+    });
+    await waitForIndices(page, 2, 0, 0);
+    await sendCommand(page, 'syncInstructorPosition', { state: { indexh: 2, indexv: 0, indexf: 2 } });
+    await flushCommands(page);
+    await waitForIndices(page, 2, 0, 0);
+
+    // A relative host command steps from 2/0/2, not from the earlier synced 2/0/1.
+    await sendCommand(page, direction);
+    await waitForIndices(page, expected.h, expected.v, expected.f);
+    const status = await page.evaluate(() => window.RevealIframeSyncAPI.getStatus());
+    expect(status.navigation.current).toEqual(expected);
+  });
+}
