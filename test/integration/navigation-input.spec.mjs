@@ -2956,3 +2956,39 @@ test('non-position commands keep the exact lock for a student behind it on the b
   const status = await page.evaluate(() => window.RevealIframeSyncAPI.getStatus());
   expect(status.navigation.canGoForward).toBe(false);
 });
+
+test('syncInstructorPosition updates the remembered top-slide fragment restored when a student returns up a stack', async ({ page }) => {
+  await page.goto(fixtureUrl.toString());
+  await page.evaluate(() => {
+    window.RevealIframeSyncAPI.setRole('student');
+  });
+  await waitForStudentRole(page);
+  await sendCommand(page, 'clearBoundary');
+  await page.waitForFunction(() => window.RevealIframeSyncAPI.getStatus().studentBoundary === null);
+
+  // The instructor is on the stack's top slide before its fragment; the student
+  // goes down to the lower child and stays there.
+  await sendCommand(page, 'setState', { state: { indexh: 1, indexv: 0, indexf: -1 } });
+  await waitForIndices(page, 1, 0, -1);
+  await page.evaluate(() => {
+    window.Reveal.down();
+  });
+  await waitForIndices(page, 1, 1, -1);
+
+  // The instructor reveals the top slide's fragment, then moves to the next slide.
+  await recordStatusReasons(page);
+  await sendCommand(page, 'syncInstructorPosition', { state: { indexh: 1, indexv: 0, indexf: 0 } });
+  await page.waitForFunction(() => window.__statusReasons.includes('syncInstructorPosition'));
+  await sendCommand(page, 'syncInstructorPosition', { state: { indexh: 2, indexv: 0, indexf: -1 } });
+  await waitForStudentBoundary(page, 2);
+  let status = await page.evaluate(() => window.RevealIframeSyncAPI.getStatus());
+  expect(status.navigation.current).toEqual({ h: 1, v: 1, f: -1 });
+
+  // Returning up restores the fragment the instructor revealed.
+  await page.evaluate(() => {
+    window.Reveal.up();
+  });
+  await waitForIndices(page, 1, 0, 0);
+  status = await page.evaluate(() => window.RevealIframeSyncAPI.getStatus());
+  expect(status.navigation.current).toEqual({ h: 1, v: 0, f: 0 });
+});
