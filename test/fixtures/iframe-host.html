@@ -12,7 +12,18 @@
     const messages = [];
     const frame = document.getElementById('deck-frame');
     const params = new URLSearchParams(window.location.search);
-    const frameSrc = params.get('src') || './runtime-harness.html';
+    const defaultFrameSrc = './runtime-harness.html';
+    function resolveFrameSrc(requested) {
+      if (!requested) return defaultFrameSrc;
+      try {
+        const url = new URL(requested, window.location.href);
+        if (url.origin !== window.location.origin) return defaultFrameSrc;
+        return url.href;
+      } catch {
+        return defaultFrameSrc;
+      }
+    }
+    const frameSrc = resolveFrameSrc(params.get('src'));
     const expectedDeckId = 'fixture-deck';
 
     window.addEventListener('message', (event) => {

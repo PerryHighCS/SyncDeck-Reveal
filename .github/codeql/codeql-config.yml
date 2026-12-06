@@ -1,0 +1,8 @@
+name: SyncDeck Reveal CodeQL config
+
+# dist/ is the generated Rollup bundle, which inlines third-party code
+# (reveal.js, marked). Alerts there belong to upstream libraries; our own
+# runtime source is scanned directly.
+paths-ignore:
+  - dist/**
+  - node_modules/**
